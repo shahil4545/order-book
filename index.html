@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ഓർഡർ ബുക്ക്</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17231f;--mute:#5d6b66;--line:#d5dcd9;--main:#0d5c4a;--on:#fff;--bad:#a52a2a}
+@media(prefers-color-scheme:dark){:root{--bg:#101715;--card:#1a2421;--ink:#e8efec;--mute:#9dada7;--line:#33413c;--main:#5cc7aa;--on:#08241c;--bad:#ff9c94}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Malayalam",Manjari,"Nirmala UI",system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:16px 16px 96px}
+h1{font-size:24px;margin:4px 0 12px}
+h2{font-size:20px;margin:0 0 12px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.primary{background:var(--main);color:var(--on);border-color:var(--main);font-weight:600}
+.danger{color:var(--bad)}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+label{display:block;margin-bottom:12px;font-size:14px;color:var(--mute)}
+label>*{margin-top:4px;font-size:16px;color:var(--ink)}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:14px}
+.sum div{padding:10px 12px;font-size:13px;color:var(--mute);min-width:0}
+.sum div+div{border-left:1px solid var(--line)}
+.sum b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.tools{display:grid;grid-template-columns:1fr 150px;gap:8px;margin-bottom:14px}
+.order{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px;overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;gap:12px;font-weight:600;font-size:18px}
+.top span:last-child{white-space:nowrap}
+.info{color:var(--mute);font-size:14px;white-space:pre-line;margin:4px 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row select{width:auto;flex:1 1 140px}
+.empty{text-align:center;color:var(--mute);padding:40px 12px}
+.add{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(648px,calc(100% - 32px));min-height:52px}
+dialog{width:min(520px,calc(100% - 24px));border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:18px;max-height:92vh;overflow:auto}
+dialog::backdrop{background:#0008}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.backup{margin-top:24px;border-top:1px solid var(--line);padding-top:14px;color:var(--mute);font-size:14px}
+#msg{min-height:24px;color:var(--main);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>ഓർഡർ ബുക്ക്</h1>
+<div class="sum"><div>ഇന്നത്തെ ഓർഡർ<b id="sToday">0</b></div><div>തീരാനുള്ളത്<b id="sOpen">0</b></div><div>കിട്ടാനുള്ള COD<b id="sDue">₹0</b></div></div>
+<div class="tools"><input id="q" type="search" placeholder="പേര്, ഫോൺ, മോഡൽ" aria-label="തിരയുക"><select id="filter" aria-label="സ്റ്റാറ്റസ്"></select></div>
+<div id="msg" role="status"></div>
+<div id="list"></div>
+<div class="backup"><p>ഓർഡറുകൾ ഈ ഫോണിലെ/കമ്പ്യൂട്ടറിലെ ബ്രൗസറിൽ മാത്രമാണ് സൂക്ഷിക്കുന്നത്. ഇടയ്ക്ക് ബാക്കപ്പ് എടുക്കുക.</p>
+<div class="row"><button id="save">ബാക്കപ്പ് എടുക്കുക</button><button id="load">ബാക്കപ്പ് തിരിച്ചെടുക്കുക</button><input id="file" type="file" accept=".json" hidden></div></div>
+</main>
+<button class="primary add" id="add">+ പുതിയ ഓർഡർ</button>
+<dialog id="dlg"><form id="form">
+<h2 id="ft"></h2>
+<label>കസ്റ്റമറുടെ പേര്<input name="name" required maxlength="80"></label>
+<label>WhatsApp നമ്പർ<input name="phone" type="tel" required placeholder="10 അക്ക നമ്പർ"></label>
+<label>വാച്ച് മോഡൽ<input name="model" required maxlength="120"></label>
+<div class="two"><label>എണ്ണം<input name="qty" type="number" min="1" step="1" required></label><label>ആകെ തുക (₹)<input name="total" type="number" min="0" step="any" required></label></div>
+<label>വിലാസം, പിൻകോഡ്<textarea name="address" rows="3"></textarea></label>
+<div class="row"><button class="primary" type="submit">സേവ് ചെയ്യുക</button><button type="button" id="cancel">വേണ്ട</button></div>
+</form></dialog>
+<script>
+const $=id=>document.getElementById(id),KEY='order-book-v1';
+const ST={new:'പുതിയത്',confirmed:'ഉറപ്പിച്ചു',shipped:'അയച്ചു',delivered:'ഡെലിവറി ആയി',cancelled:'ക്യാൻസൽ'};
+let orders=[],editing=null;
+try{const d=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(d))orders=d}catch(e){}
+const say=t=>{$('msg').textContent=t};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(orders));return true}catch(e){say('സേവ് ആയില്ല. ബ്രൗസർ സ്റ്റോറേജ് അനുവദിക്കുന്നില്ല.');return false}};
+const rs=n=>'₹'+Number(n).toLocaleString('en-IN');
+const phone=p=>{let d=String(p).replace(/\D/g,'').replace(/^0+/,'');return d.length===10?'91'+d:d};
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const text=o=>{const h=`നമസ്കാരം ${o.name},\n`,i=`${o.item} (${o.qty} എണ്ണം), ${rs(o.total)}`;
+return h+({new:`നിങ്ങളുടെ ഓർഡർ കിട്ടി: ${i}, ക്യാഷ് ഓൺ ഡെലിവറി.\nഓർഡർ ഉറപ്പിക്കാൻ YES എന്ന് മറുപടി തരാമോ?`,confirmed:`നിങ്ങളുടെ ഓർഡർ ഉറപ്പിച്ചു: ${i}.`,shipped:`നിങ്ങളുടെ ഓർഡർ അയച്ചു: ${i}. ഡെലിവറി സമയത്ത് തുക കൊടുത്താൽ മതി.`,delivered:`${o.item} വാങ്ങിയതിന് നന്ദി.`,cancelled:`നിങ്ങളുടെ ഓർഡർ ക്യാൻസൽ ചെയ്തു: ${i}.`})[o.status]};
+function draw(){
+ const open=orders.filter(o=>!['delivered','cancelled'].includes(o.status));
+ $('sToday').textContent=orders.filter(o=>new Date(o.at).toDateString()===new Date().toDateString()).length;
+ $('sOpen').textContent=open.length;$('sDue').textContent=rs(open.reduce((s,o)=>s+o.total,0));
+ const q=$('q').value.trim().toLowerCase(),f=$('filter').value;
+ const show=orders.filter(o=>(!f||o.status===f)&&[o.name,o.phone,o.item].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.at-a.at);
+ const L=$('list');L.replaceChildren();
+ if(!show.length)L.append(el('div',orders.length?'ഇങ്ങനെയൊരു ഓർഡർ കണ്ടില്ല.':'ഇതുവരെ ഓർഡർ ഇല്ല. താഴെയുള്ള ബട്ടൺ അമർത്തി ആദ്യത്തേത് ചേർക്കുക.','empty'));
+ for(const o of show){
+  const c=el('article',null,'order'),t=el('div',null,'top');t.append(el('span',o.name),el('span',rs(o.total)));
+  const r=el('div',null,'row'),s=el('select');s.setAttribute('aria-label','സ്റ്റാറ്റസ്');
+  for(const k in ST)s.add(new Option(ST[k],k,false,k===o.status));
+  s.onchange=()=>{o.status=s.value;store();draw()};
+  const w=el('button','WhatsApp','primary');w.onclick=()=>window.open('https://wa.me/'+phone(o.phone)+'?text='+encodeURIComponent(text(o)),'_blank','noopener');
+  const e=el('button','തിരുത്തുക');e.onclick=()=>edit(o);
+  const d=el('button','കളയുക','danger');d.onclick=()=>{if(d.dataset.sure){orders=orders.filter(x=>x!==o);store();draw()}else{d.dataset.sure=1;d.textContent='ഉറപ്പാണോ? കളയുക';setTimeout(()=>{delete d.dataset.sure;d.textContent='കളയുക'},4000)}};
+  r.append(s,w,e,d);
+  c.append(t,el('div',`${o.item} × ${o.qty}\n${o.phone}${o.address?'\n'+o.address:''}\n${new Date(o.at).toLocaleDateString('en-IN')}`,'info'),r);L.append(c)}
+}
+function edit(o){editing=o;const f=$('form');f.reset();f.phone.setCustomValidity('');$('ft').textContent=o?'ഓർഡർ തിരുത്തുക':'പുതിയ ഓർഡർ';
+ for(const k of ['name','phone','item','qty','total','address'])f.elements[k==="item"?"model":k].value=o?o[k]:k==='qty'?1:'';$('dlg').showModal()}
+$('form').elements.phone.oninput=e=>e.target.setCustomValidity('');
+$('form').onsubmit=e=>{e.preventDefault();const f=e.target.elements,n=phone(f.phone.value);
+ if(n.length<11||n.length>15){f.phone.setCustomValidity('ശരിയായ ഫോൺ നമ്പർ കൊടുക്കുക');f.phone.reportValidity();return}
+ const v={name:f.name.value.trim(),phone:f.phone.value.trim(),item:f.model.value.trim(),qty:+f.qty.value,total:+f.total.value,address:f.address.value.trim()};
+ if(editing)Object.assign(editing,v);else orders.push({...v,status:'new',at:Date.now()});
+ const ok=store();$('dlg').close();draw();if(ok)say('സേവ് ചെയ്തു.')};
+$('add').onclick=()=>edit(null);$('cancel').onclick=()=>$('dlg').close();
+$('q').oninput=draw;$('filter').onchange=draw;
+$('filter').add(new Option('എല്ലാം',''));for(const k in ST)$('filter').add(new Option(ST[k],k));
+$('save').onclick=()=>{const a=el('a'),u=URL.createObjectURL(new Blob([JSON.stringify(orders)],{type:'application/json'}));a.href=u;a.download='orders-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());
+ if(!Array.isArray(d)||!d.every(o=>o&&typeof o.name==='string'&&o.phone&&o.item&&ST[o.status]&&Number.isFinite(o.total)&&Number.isFinite(o.at)))throw 0;
+ const have=new Set(orders.map(o=>o.at+o.phone)),add=d.filter(o=>!have.has(o.at+o.phone));orders.push(...add);if(store())say(add.length+' ഓർഡർ തിരിച്ചെടുത്തു.');draw()}catch(x){say('ഈ ഫയൽ ശരിയായ ബാക്കപ്പ് അല്ല.')}};
+draw();
+</script>
+</body>
+</html>

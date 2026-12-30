@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ml"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>വോയിസ് ബോക്സ്</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0d5c4a">
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17231f;--mute:#5d6b66;--line:#d5dcd9;--main:#0d5c4a;--on:#fff;--bad:#a52a2a}
+@media(prefers-color-scheme:dark){:root{--bg:#101715;--card:#1a2421;--ink:#e8efec;--mute:#9dada7;--line:#33413c;--main:#5cc7aa;--on:#08241c;--bad:#ff9c94}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Malayalam",Manjari,"Nirmala UI",system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:16px 16px 110px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:24px;margin:0}p{color:var(--mute);margin:4px 0 14px}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+.primary{background:var(--main);color:var(--on);border-color:var(--main);font-weight:600}.danger{color:var(--bad)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.send{border:0;border-radius:0;flex:1;min-height:112px;padding:14px 10px;font-weight:600;background:none;overflow-wrap:anywhere}
+.send svg{display:block;margin:0 auto 8px;width:40px;height:40px;fill:var(--main)}
+.sub{display:flex;border-top:1px solid var(--line)}.sub button{flex:1;border:0;border-radius:0;background:none;font-size:14px;padding:8px 4px}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:40px 12px}
+#msg{min-height:24px;color:var(--main);font-size:14px;margin-bottom:6px}
+.bar{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 16px}
+.bar div{max-width:648px;margin:auto;display:flex;gap:10px}.bar button{flex:1;min-height:52px}
+.rec{background:var(--bad)!important;border-color:var(--bad)!important;color:var(--bg)!important}
+dialog{width:min(440px,calc(100% - 24px));border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:18px}dialog::backdrop{background:#0008}
+dialog input,dialog audio{width:100%;min-height:44px;margin:6px 0 14px}dialog input{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+</style></head><body><main>
+<header><h1>വോയിസ് ബോക്സ്</h1><button id="edit" aria-pressed="false">മാറ്റം വരുത്തുക</button></header>
+<p>വോയിസിൽ അമർത്തുക, WhatsApp തിരഞ്ഞെടുക്കുക, ആർക്കെന്ന് തിരഞ്ഞെടുക്കുക.</p>
+<div id="msg" role="status"></div><div id="grid"></div></main>
+<div class="bar"><div><button id="pick">ഫയൽ ചേർക്കുക</button><button id="rec" class="primary">റെക്കോർഡ് ചെയ്യുക</button></div></div>
+<input id="file" type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3" multiple hidden>
+<dialog id="dlg"><form id="form"><label>വോയിസിന്റെ പേര്<input id="name" required maxlength="50" placeholder="ഉദാ: വില പറയുന്നത്"></label><audio id="prev" controls></audio>
+<div class="row"><button class="primary">സേവ് ചെയ്യുക</button><button type="button" id="cancel">വേണ്ട</button></div></form></dialog>
+<script>
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+let items=[],db,queue=[],cur,editing=false,mr,timer,audio=new Audio(),playing,url;
+const open=()=>new Promise((y,n)=>{const r=indexedDB.open('voice-box',1);r.onupgradeneeded=()=>r.result.createObjectStore('v',{keyPath:'id'});r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
+const run=(m,f)=>new Promise((y,n)=>{const t=db.transaction('v',m),r=f(t.objectStore('v'));t.oncomplete=()=>y(r.result);t.onerror=t.onabort=()=>n(t.error)});
+const TYPES={opus:'audio/ogg',ogg:'audio/ogg',oga:'audio/ogg',m4a:'audio/mp4',mp4:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',webm:'audio/webm',aac:'audio/aac',flac:'audio/flac'};
+const ext=(n,t)=>{const m=/\.([a-z0-9]+)$/i.exec(n||'');if(m&&TYPES[m[1].toLowerCase()])return m[1].toLowerCase();return /ogg/.test(t)?'ogg':/mp4|m4a/.test(t)?'m4a':/mpeg/.test(t)?'mp3':/wav/.test(t)?'wav':'webm'};
+const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm6-3a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V23h2v-3.1A8 8 0 0 0 20 12z"/></svg>';
+function btn(t,f,c){const b=document.createElement('button');b.textContent=t;b.onclick=f;if(c)b.className=c;return b}
+function stop(){audio.pause();playing=null}
+function draw(){const g=$('grid');g.replaceChildren();
+ if(!items.length){const d=document.createElement('div');d.className='empty';d.textContent='ഇതുവരെ വോയിസ് ഇല്ല. താഴെ നിന്ന് റെക്കോർഡ് ചെയ്യുക, അല്ലെങ്കിൽ ഫയൽ ചേർക്കുക.';g.append(d)}
+ for(const v of items){const t=document.createElement('div');t.className='tile';
+  const s=btn('',()=>send(v),'send');s.innerHTML=icon;s.append(v.name);s.setAttribute('aria-label',v.name+' അയയ്ക്കുക');
+  const r=document.createElement('div');r.className='sub';
+  if(editing){r.append(btn('പേര്',()=>{cur={...v};ask()}));const d=btn('കളയുക',async()=>{if(!d.dataset.s){d.dataset.s=1;d.textContent='ഉറപ്പാണോ?';setTimeout(()=>{delete d.dataset.s;d.textContent='കളയുക'},4000);return}
+    await run('readwrite',o=>o.delete(v.id));if(playing===v.id)stop();items=items.filter(x=>x.id!==v.id);draw()},'danger');r.append(d)}
+  else r.append(btn(playing===v.id?'നിർത്തുക':'കേൾക്കുക',()=>{if(playing===v.id)stop();else{if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(v.blob);audio.src=url;playing=v.id;audio.play().catch(()=>{stop();say('ഈ ഫയൽ ഇവിടെ കേൾക്കാൻ പറ്റുന്നില്ല.');draw()})}draw()}));
+  t.append(s,r);g.append(t)}}
+audio.onended=()=>{stop();draw()};
+async function send(v){const e=ext(v.file,v.blob.type),f=new File([v.blob],v.name.replace(/[\\/:*?"<>|.]/g,' ').trim()+'.'+e,{type:TYPES[e]});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});say('')}catch(x){if(x.name!=='AbortError')say('അയയ്ക്കാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കുക.')}return}
+ const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);say('ഈ ബ്രൗസറിൽ നേരിട്ട് അയയ്ക്കാൻ പറ്റില്ല. ഫയൽ ഡൗൺലോഡ് ചെയ്തു, അത് WhatsApp-ൽ ചേർക്കുക.')}
+function ask(){$('name').value=cur.name;const p=$('prev');p.src=URL.createObjectURL(cur.blob);$('dlg').showModal();$('name').focus()}
+function next(){cur=queue.shift();if(cur)ask()}
+function done(){const p=$('prev');p.pause();URL.revokeObjectURL(p.src);p.removeAttribute('src');next()}
+$('dlg').onclose=done;$('cancel').onclick=()=>$('dlg').close();
+$('form').onsubmit=async e=>{e.preventDefault();const v={...cur,name:$('name').value.trim()};if(!v.name)return;
+ try{await run('readwrite',o=>o.put(v));const i=items.findIndex(x=>x.id===v.id);i<0?items.push(v):items[i]=v;say('സേവ് ചെയ്തു.');navigator.storage?.persist?.().catch(()=>{})}catch(x){say('സേവ് ആയില്ല. സ്ഥലം കുറവായിരിക്കാം.')}
+ draw();$('dlg').close()};
+const make=(blob,file,name)=>({id:Date.now()+Math.random(),at:Date.now(),blob,file,name});
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{queue.push(...[...e.target.files].map(f=>make(new Blob([f],{type:f.type}),f.name,'')));e.target.value='';if(!$('dlg').open)next()};
+$('edit').onclick=()=>{editing=!editing;$('edit').textContent=editing?'കഴിഞ്ഞു':'മാറ്റം വരുത്തുക';$('edit').setAttribute('aria-pressed',editing);draw()};
+$('rec').onclick=async()=>{if(mr){mr.stop();return}
+ let s;try{s=await navigator.mediaDevices.getUserMedia({audio:true})}catch(x){say('മൈക്ക് ഉപയോഗിക്കാൻ അനുമതി കൊടുക്കുക.');return}
+ stop();draw();const t=['audio/mp4;codecs=mp4a.40.2','audio/ogg;codecs=opus','audio/mp4','audio/webm'].find(x=>MediaRecorder.isTypeSupported(x)),c=[];
+ mr=new MediaRecorder(s,t?{mimeType:t}:{});const type=mr.mimeType||t||'';mr.ondataavailable=e=>c.push(e.data);
+ mr.onstop=()=>{clearInterval(timer);s.getTracks().forEach(x=>x.stop());mr=null;$('rec').textContent='റെക്കോർഡ് ചെയ്യുക';$('rec').classList.remove('rec');const b=new Blob(c,{type:type.split(';')[0]});if(b.size){queue.push(make(b,'',''));if(!$('dlg').open)next()}};
+ mr.start();let n=0;const show=()=>$('rec').textContent=`നിർത്തുക ${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;show();$('rec').classList.add('rec');timer=setInterval(()=>{n++;show()},1000)};
+(async()=>{try{db=await open();items=(await run('readonly',o=>o.getAll())).sort((a,b)=>a.at-b.at)}catch(x){say('ഈ ബ്രൗസറിൽ സേവ് ചെയ്യാൻ പറ്റുന്നില്ല.')}draw()})();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
